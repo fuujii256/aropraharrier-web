@@ -1,0 +1,21 @@
+@font-face{font-family:Round;src:url("Fonts/rounded-mplus-1m-regular.ttf")}
+body{margin:0;background:#21182c;overflow:hidden;color:#693947;font:48px Round,sans-serif;user-select:none}
+main{position:absolute;width:1920px;height:1080px;left:50%;top:50%;transform-origin:center;overflow:hidden;background:#362447}
+main.loading{background:url("Backgrounds/wordmark.png") center/cover,url("Backgrounds/pilots.png") center/cover,url("Backgrounds/summer.png") center/cover}
+main.loading #start{top:81%;font-size:44px}
+#background,#cast,#veil,#choices,.bg{position:absolute;inset:0;pointer-events:none}
+#background{isolation:isolate}
+.bg{background-size:100% 100%;background-repeat:repeat-y}
+.actor,canvas,#start{position:absolute;transform:translate(-50%,-50%);left:50%;top:50%}
+canvas{width:1543px;height:1080px}
+canvas.picker{left:1230px;width:1280px;height:896px}
+#veil{background:white;opacity:0}
+#dialog{position:absolute;left:68px;bottom:24px;box-sizing:border-box;width:1784px;padding:50px 95px;background:#fff9f3f5;border:7px solid #ffc8d2;border-radius:54px;white-space:pre-line;line-height:1.45;font-size:50px}
+#dialog b{display:block;color:#bc4058;margin-bottom:10px}
+#choices{display:flex;flex-direction:column;gap:24px;justify-content:center;align-items:center}
+#choices:not(:empty){background:#31142855}
+button{font:inherit;pointer-events:auto;cursor:pointer;color:inherit;background:#fff9f6;border:7px solid #ffb7c6;padding:17px 62px;border-radius:80px;box-shadow:0 9px #af5267;min-width:695px}
+button.active,#start:enabled{background:#d9395d;color:white;border-color:white}
+#start{max-width:1700px;overflow-wrap:anywhere;white-space:pre-line}
+#start small{display:block;font-size:32px;margin-top:10px}
+[hidden]{display:none!important}

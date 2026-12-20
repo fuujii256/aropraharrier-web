@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>あろぷらすとろべりーはりあー</title>
+<link rel="stylesheet" href="game.css">
+<main class="loading">
+  <div id="background"></div>
+  <canvas width="1280" height="896" hidden></canvas>
+  <div id="cast"></div>
+  <div id="dialog" hidden></div>
+  <div id="choices"></div>
+  <div id="veil"></div>
+  <button id="start" disabled>読み込み中…</button>
+</main>
+<script>
+if(location.protocol === 'file:') document.querySelector('#start').textContent='HTTP サーバーから開いてください';
+</script>
+<script type="module" src="player.js"></script>
+</html>
