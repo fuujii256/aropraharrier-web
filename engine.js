@@ -1,8 +1,9 @@
 import init from './aph.js';
 
-// A single WebGL texture presents the exact RGBA frames from the game library.
+// The guest's RGBA stride and dimensions are independent of the VN output.
+const frameWidth = 1280, frameHeight = 896;
 function renderer(canvas) {
-  const gl = canvas.getContext('webgl2', {alpha:false, antialias:false});
+  const gl = canvas.getContext('webgl2', {alpha:true, antialias:false});
   if (!gl) throw Error('WebGL 2 を有効にしてください。');
   const program = gl.createProgram();
   function shader(type, source) {
@@ -28,14 +29,23 @@ function renderer(canvas) {
   gl.useProgram(program);
   gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-  gl.texStorage2D(gl.TEXTURE_2D,1,gl.RGBA8,canvas.width,canvas.height);
-  return (heap, offset) => {
-    gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,canvas.width,canvas.height,gl.RGBA,gl.UNSIGNED_BYTE,heap,offset);
+  gl.texStorage2D(gl.TEXTURE_2D,1,gl.RGBA8,frameWidth,frameHeight);
+  return (heap, offset, picker) => {
+    // picker: VM view picker 1230 540 1. Stages: centre and fit to height.
+    const scale = canvas.height / 1080;
+    const w = picker ? frameWidth*scale : Math.floor(canvas.height*frameWidth/frameHeight);
+    const h = picker ? frameHeight*scale : canvas.height;
+    const cx = picker ? Math.floor(1230*scale) : canvas.width/2;
+    gl.viewport(cx-Math.floor(w/2),(canvas.height-h)/2,w,h);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,frameWidth,frameHeight,gl.RGBA,gl.UNSIGNED_BYTE,heap,offset);
     gl.drawArrays(gl.TRIANGLES,0,3);
   };
 }
 
-export async function engine(canvas, scenes) {
+export async function engine(canvas, {scenes,width,height}) {
+  canvas.width = width;
+  canvas.height = height;
   const draw = renderer(canvas);
   const m = await init();
   const fs = m.FS;
@@ -75,7 +85,6 @@ export async function engine(canvas, scenes) {
       const menu = key === 'picker';
       const names = menu ? ['layers','initial','initial_level'] : ['vn_session','vn_total','unused'];
       if (!m._scene_open(+menu,...names.map(n=>vars[key+'.'+n] || 0))) fail();
-      canvas.classList.toggle('picker',menu);
       canvas.hidden = false;
       canvas.dataset.scene = key;
       nextTime = 0;
@@ -96,6 +105,6 @@ export async function engine(canvas, scenes) {
       delete canvas.dataset.scene;
       return true;
     },
-    draw() { draw(m.HEAPU8,m._scene_pixels()); }
+    draw() { draw(m.HEAPU8,m._scene_pixels(),canvas.dataset.scene==='picker'); }
   };
 }

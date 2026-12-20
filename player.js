@@ -8,7 +8,15 @@ const keys = {Enter:1,Space:1,KeyZ:1,Escape:2,KeyX:2,ArrowUp:4,ArrowDown:8,Arrow
 const down = new Set();
 let audio, game, vm, vars = Object.create(null), bgm, pc, running = false;
 let previous = 0, pending = 0, respond, selected, clicked = false;
-const resize = () => screen.style.transform = 'translate(-50%,-50%) scale('+Math.min(innerWidth/1920,innerHeight/1080)+')';
+// Script coordinates stay on the 1920x1080 design grid. Only the outer
+// presentation scales with the browser window, not the WebGL drawing buffer.
+function resize() {
+  const {width,height} = game ?? {width:1920,height:1080};
+  const fit = Math.min(innerWidth/width,innerHeight/height);
+  Object.assign($('output').style,{width:width+'px',height:height+'px',
+    transform:'translate(-50%,-50%) scale('+fit+')'});
+  screen.style.transform = 'scale('+(width/1920)+')';
+}
 window.addEventListener('resize',resize);
 resize();
 
@@ -267,7 +275,8 @@ async function play() {
 async function boot() {
   const response = await fetch('game.json',{cache:'no-cache'});
   game = await response.json();
-  vm = await engine(document.querySelector('canvas'),game.scenes);
+  resize();
+  vm = await engine(document.querySelector('canvas'),game);
   start.disabled = false;
   start.innerHTML = 'クリックまたは Enter で開始<small>方向キーで移動　Z で決定・連射　Esc で戻る</small>';
   start.onclick = ()=>{
