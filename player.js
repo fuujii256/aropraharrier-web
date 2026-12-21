@@ -10,17 +10,19 @@ let audio, game, vm, vars = Object.create(null), bgm, pc, running = false;
 let previous = 0, pending = 0, respond, selected, clicked = false;
 // Keep the exported size on larger screens. Shrink only to fit small windows.
 function resize() {
+  if (!game && location.protocol!=='file:') return;
   const {width,height} = game ?? {width:960,height:540};
   const fit = Math.min(1,innerWidth/width,innerHeight/height);
   Object.assign($('output').style,{width:width+'px',height:height+'px',
     transform:'translate(-50%,-50%) scale('+fit+')'});
-  screen.style.setProperty('--art-scale',width/1920);
+  document.documentElement.style.fontSize = (16*width/1920)+'px';
 }
 window.addEventListener('resize',resize);
 resize();
 
 function fail(err) {
   console.error(err);
+  if (!game) { game = {width:960,height:540}; resize(); }
   running = false;
   start.hidden = false;
   start.disabled = true;
@@ -86,7 +88,7 @@ const tickMs = 1000/60;
 let last = 0, elapsed = 0, finish;
 document.addEventListener('visibilitychange',()=>{ last = 0; elapsed = 0; });
 function bounce() {
-  $('sundae')?.animate([{translate:'0 0'},{translate:'0 -30px'},{translate:'0 0'}],300);
+  $('sundae')?.animate([{translate:'0 0'},{translate:'0 '+px(-30)},{translate:'0 0'}],300);
 }
 function loop(now) {
   try {
@@ -146,31 +148,35 @@ function clear() {
   $('cast').replaceChildren();
   dialog.hidden = true;
 }
+function px(n) { return n * game.width / 1920 + 'px'; }
 function background(slot,name,dir,speed) {
   $(slot)?.remove();
   const layer = document.createElement('div');
   layer.id = slot;
   layer.className = 'bg';
   layer.style.zIndex = slot.slice(-1);
-  layer.style.backgroundImage = 'url("'+asset('Backgrounds/'+name)+'")';
+  const key = 'Backgrounds/'+name;
+  layer.style.backgroundImage = 'url("'+asset(key)+'")';
   $('background').append(layer);
   if(dir) {
-    layer.style.backgroundSize = '1920px auto';
-    const img = new Image();
-    img.onload = ()=>layer.animate([{backgroundPositionY:'0px'},
-      {backgroundPositionY:(dir==='up'?-1:1)*img.height+'px'}],
-      {duration:1000*img.height*speed/60,iterations:Infinity});
-    img.src = asset('Backgrounds/'+name);
+    const [w,h] = game.art_size[key];
+    const period = 1920*h/w;
+    layer.style.backgroundSize = '100% '+px(period);
+    layer.animate([{backgroundPositionY:'0px'},
+      {backgroundPositionY:px((dir==='up'?-1:1)*period)}],
+      {duration:1000*period*speed/60,iterations:Infinity});
   }
 }
-function position(x,y) { return {left:(960+Number(x))+'px',top:(540-Number(y))+'px'}; }
+function position(x,y) { return {left:px(960+Number(x)),top:px(540-Number(y))}; }
 function show(id,pose,x,y,size) {
   $(id)?.remove();
   const img = new Image();
   img.id = id;
   img.className = 'actor';
-  img.src = asset('Characters/'+id+(pose ? '/'+pose : ''));
-  Object.assign(img.style,position(x,y),{transform:'translate(-50%,-50%) scale('+Number(size)+')'});
+  const key = 'Characters/'+id+(pose ? '/'+pose : '');
+  img.src = asset(key);
+  const [w,h] = game.art_size[key];
+  Object.assign(img.style,position(x,y),{width:px(w*size),height:px(h*size)});
   $('cast').append(img);
 }
 async function slots(load) {

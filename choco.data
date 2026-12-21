@@ -1265,6 +1265,7 @@ const TAIL_PERIOD = 126
 # The swing reaches each successive plate two ticks later. Two sweeps
 # a quarter turn apart approximate cosine and sine for each step.
 fn draw_tail {
+    let damage: int = boss_tint()
     let x: wu = boss_x - 39
     let y: wu = boss_y + 18
     let angle: int = 0
@@ -1274,7 +1275,7 @@ fn draw_tail {
         let step: int = 29 - i
         x -= sweep(180 + angle, 360, step)
         y += sweep(90 + angle, 360, step)
-        emit sprite_pose(SPR_REWARD, x, y, boss_z + 3 + wu(i), OWN, 0, 132 - i * 6, angle)
+        emit sprite_pose(SPR_REWARD, x, y, boss_z + 3 + wu(i), OWN, damage, 132 - i * 6, angle)
     }
     # A three-lobed fan follows the last joint without adding hit boxes.
     for j in 0..3 {
@@ -1283,7 +1284,7 @@ fn draw_tail {
         let reach: int = 32 - side * 6
         let fx: wu = x - sweep(180 + a, 360, reach)
         let fy: wu = y + sweep(450 + a, 360, reach)
-        emit sprite_pose(SPR_REWARD, fx, fy, boss_z + 16 + wu(side), OWN, 0, 94 - side * 14, clamp(a, -90, 90))
+        emit sprite_pose(SPR_REWARD, fx, fy, boss_z + 16 + wu(side), OWN, damage, 94 - side * 14, clamp(a, -90, 90))
     }
 }
 
@@ -1437,6 +1438,11 @@ fn lift(t: int, start: int, release: int) -> wu {
     return wu(ease(t - start, 12) - ease(t - release, 10)) / 8
 }
 
+# Red strength in flag bits 8..15. A fresh boss always uses the original colours.
+fn boss_tint -> int {
+    return ((BOSS_HP - boss_hp) * 160 / BOSS_HP) << 8
+}
+
 fn boss_update {
     boss_age += 1
     boss_base += clamp(scroll_x - boss_base, -3, 3)
@@ -1469,7 +1475,9 @@ fn boss_update {
     let bank_angle: int = int(sweep(boss_age + 32, 156, 7))
     if BERRY != 0 or QUEEN != 0 { bank_angle = int(sweep(boss_age, 132, 13)) }
     bank_angle -= (256 - gate) / 7
-    emit sprite_pose(shell, boss_x, boss_y, boss_z, OWN, 0, size, bank_angle)
+    # Tint the armour and limbs by lost HP. Keep the exposed target distinct.
+    let damage: int = boss_tint()
+    emit sprite_pose(shell, boss_x, boss_y, boss_z, OWN, damage, size, bank_angle)
     # Hands in front of the core eat the first overlapping shot.
     for j in 0..2 {
         let side: int = j * 2 - 1
@@ -1495,7 +1503,7 @@ fn boss_update {
         boss_attack(phase, side, x, y, boss_z - 12)
         let flex: int = int(sweep(boss_age, 74, 7)) * side
         if BERRY != 0 or QUEEN != 0 { flex = int(sweep(boss_age, 28, 10)) * side }
-        emit sprite_pose(claw, x, y, boss_z - 12, OWN, j * 4, size, bank_angle + flex)
+        emit sprite_pose(claw, x, y, boss_z - 12, OWN, damage + j * 4, size, bank_angle + flex)
         emit box(1, CORE + 1 + j, x, y, boss_z - 12, 80, 58, 28)
     }
     if core_open != 0 {

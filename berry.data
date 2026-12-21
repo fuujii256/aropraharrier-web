@@ -1383,6 +1383,11 @@ fn lift(t: int, start: int, release: int) -> wu {
     return wu(ease(t - start, 12) - ease(t - release, 10)) / 8
 }
 
+# Red strength in flag bits 8..15. A fresh boss always uses the original colours.
+fn boss_tint -> int {
+    return ((BOSS_HP - boss_hp) * 160 / BOSS_HP) << 8
+}
+
 fn boss_update {
     boss_age += 1
     boss_base += clamp(scroll_x - boss_base, -3, 3)
@@ -1415,7 +1420,9 @@ fn boss_update {
     let bank_angle: int = int(sweep(boss_age + 32, 156, 7))
     if BERRY != 0 or QUEEN != 0 { bank_angle = int(sweep(boss_age, 132, 13)) }
     bank_angle -= (256 - gate) / 7
-    emit sprite_pose(shell, boss_x, boss_y, boss_z, OWN, 0, size, bank_angle)
+    # Tint the armour and limbs by lost HP. Keep the exposed target distinct.
+    let damage: int = boss_tint()
+    emit sprite_pose(shell, boss_x, boss_y, boss_z, OWN, damage, size, bank_angle)
     # Hands in front of the core eat the first overlapping shot.
     for j in 0..2 {
         let side: int = j * 2 - 1
@@ -1441,7 +1448,7 @@ fn boss_update {
         boss_attack(phase, side, x, y, boss_z - 12)
         let flex: int = int(sweep(boss_age, 74, 7)) * side
         if BERRY != 0 or QUEEN != 0 { flex = int(sweep(boss_age, 28, 10)) * side }
-        emit sprite_pose(claw, x, y, boss_z - 12, OWN, j * 4, size, bank_angle + flex)
+        emit sprite_pose(claw, x, y, boss_z - 12, OWN, damage + j * 4, size, bank_angle + flex)
         emit box(1, CORE + 1 + j, x, y, boss_z - 12, 80, 58, 28)
     }
     if core_open != 0 {
