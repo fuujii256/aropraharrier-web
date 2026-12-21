@@ -1,8 +1,7 @@
 import init from './aph.js';
 
 // The guest's RGBA stride and dimensions are independent of the VN output.
-const frameWidth = 1280, frameHeight = 896;
-function renderer(canvas) {
+function renderer(canvas,frameWidth,frameHeight) {
   const gl = canvas.getContext('webgl2', {alpha:true, antialias:false});
   if (!gl) throw Error('WebGL 2 を有効にしてください。');
   const program = gl.createProgram();
@@ -23,7 +22,7 @@ function renderer(canvas) {
     uniform sampler2D frame;
     in vec2 uv;
     out vec4 color;
-    void main(){ color = texture(frame,uv); }`);
+    void main(){ color = texture(frame,uv).bgra; }`);
   gl.linkProgram(program);
   if (!gl.getProgramParameter(program,gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program));
   gl.useProgram(program);
@@ -33,8 +32,8 @@ function renderer(canvas) {
   return (heap, offset, picker) => {
     // picker: VM view picker 1230 540 1. Stages: centre and fit to height.
     const scale = canvas.height / 1080;
-    const w = picker ? frameWidth*scale : Math.floor(canvas.height*frameWidth/frameHeight);
-    const h = picker ? frameHeight*scale : canvas.height;
+    const w = picker ? frameWidth : Math.floor(canvas.height*frameWidth/frameHeight);
+    const h = picker ? frameHeight : canvas.height;
     const cx = picker ? Math.floor(1230*scale) : canvas.width/2;
     gl.viewport(cx-Math.floor(w/2),(canvas.height-h)/2,w,h);
     gl.clear(gl.COLOR_BUFFER_BIT);
@@ -46,8 +45,11 @@ function renderer(canvas) {
 export async function engine(canvas, {scenes,width,height}) {
   canvas.width = width;
   canvas.height = height;
-  const draw = renderer(canvas);
-  const m = await init();
+  const m = await init({locateFile:file=>file+'?width='+width});
+  const frameWidth = m._scene_width(), frameHeight = m._scene_height();
+  if (frameWidth !== 1280*width/1920 || frameHeight !== 896*height/1080)
+    throw Error('解像度が一致しません。WebGL版を再読み込みしてください。');
+  const draw = renderer(canvas,frameWidth,frameHeight);
   const fs = m.FS;
   fs.mkdirTree('/scene/Assets');
   let files = [], nextTime = 0;
@@ -89,8 +91,8 @@ export async function engine(canvas, {scenes,width,height}) {
       canvas.dataset.scene = key;
       nextTime = 0;
     },
-    tick(held,pressed,ctx,vars,bounce) {
-      const result = m._scene_tick(held,pressed);
+    tick(held,pressed,ctx,vars,bounce,present=true) {
+      const result = m._scene_tick(held,pressed,+present);
       if (result < 0) fail();
       audio(ctx);
       if (m._scene_bounce()) bounce();

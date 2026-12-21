@@ -8,14 +8,13 @@ const keys = {Enter:1,Space:1,KeyZ:1,Escape:2,KeyX:2,ArrowUp:4,ArrowDown:8,Arrow
 const down = new Set();
 let audio, game, vm, vars = Object.create(null), bgm, pc, running = false;
 let previous = 0, pending = 0, respond, selected, clicked = false;
-// Script coordinates stay on the 1920x1080 design grid. Only the outer
-// presentation scales with the browser window, not the WebGL drawing buffer.
+// Keep the exported size on larger screens. Shrink only to fit small windows.
 function resize() {
-  const {width,height} = game ?? {width:1920,height:1080};
-  const fit = Math.min(innerWidth/width,innerHeight/height);
+  const {width,height} = game ?? {width:960,height:540};
+  const fit = Math.min(1,innerWidth/width,innerHeight/height);
   Object.assign($('output').style,{width:width+'px',height:height+'px',
     transform:'translate(-50%,-50%) scale('+fit+')'});
-  screen.style.transform = 'scale('+(width/1920)+')';
+  screen.style.setProperty('--art-scale',width/1920);
 }
 window.addEventListener('resize',resize);
 resize();
@@ -83,28 +82,37 @@ function ask(items=[],cancel=false) {
   });
 }
 
+const tickMs = 1000/60;
 let last = 0, elapsed = 0, finish;
+document.addEventListener('visibilitychange',()=>{ last = 0; elapsed = 0; });
+function bounce() {
+  $('sundae')?.animate([{translate:'0 0'},{translate:'0 -30px'},{translate:'0 0'}],300);
+}
 function loop(now) {
   try {
-    elapsed += Math.min(100,now-last);
+    const delta = last ? Math.min(100,now-last) : tickMs;
+    elapsed += delta;
     last = now;
-    while(elapsed >= 1000/60) {
-      elapsed -= 1000/60;
-      const held = input();
+    const held = input();
+    // Near 60 Hz, rounded timestamps can alternate between zero and two
+    // updates. Keep one tick inside a 1 ms margin, carrying the debt forward.
+    const steady = Math.abs(delta-tickMs)<0.5 && elapsed>=tickMs-1 && elapsed<2*tickMs+1;
+    const ticks = steady ? 1 : Math.max(0,Math.floor((elapsed+0.25)/tickMs));
+    for(let left=ticks;left>0;left--) {
+      elapsed -= tickMs;
       const press = (held & ~previous) | pending;
       previous = held;
       pending = 0;
       if (finish) {
-        if(vm.tick(held,press,audio,vars,()=>{
-          $('sundae')?.animate([{translate:'0 0'},{translate:'0 -30px'},{translate:'0 0'}],300);
-        })) {
+        // Catch up simulation and audio, but render only the last tick.
+        if(vm.tick(held,press,audio,vars,bounce,left===1)) {
           finish();
           finish = null;
         }
       } else if(respond) respond(press);
       else if(!running && !start.disabled && (press & 1)) start.click();
     }
-    if(finish) vm.draw();
+    if(finish && ticks) vm.draw();
     requestAnimationFrame(loop);
   } catch (e) { fail(e); }
 }
