@@ -71,6 +71,7 @@ const PASS_TICKS = 120         # lock the position of approaching scenery
 const ENTRY_TICKS = 36
 const CRUISE_TICKS = 120
 const EXIT_TICKS = 30
+const FLYBY = 4                # scout motion: overtake, fire, return overhead
 # ステージ開始時に敵が出るまでの導入フライト時間（60Hz × 5秒 = 300フレーム）
 const INTRO_TICKS = 300
 # 地上物につまずいたときの操作不能時間（60Hz × 0.8秒 = 48フレーム）
@@ -624,7 +625,7 @@ fn scout_run(i: int, entry: int, cruise: int) {
     let lane: wu = e_lane[i]
     let x: wu = lane
     let y: wu = e_level[i] + 50
-    if e_motion[i] != 0 {
+    if e_motion[i] != 0 and e_motion[i] != FLYBY {
         # Pass above and below the other half of the formation.
         x = lane * (CRUISE_TICKS - cruise * 2) / CRUISE_TICKS
         y += e_level[i] - 90
@@ -647,6 +648,19 @@ fn scout_run(i: int, entry: int, cruise: int) {
     x += wu(side * 580) * entry / 256
     e_x[i] = e_origin[i] + x
     e_y[i] = y
+}
+
+# Join the normal firing pass from below the camera, then fly back over it.
+# Blend in world space so the perspective projection drives the apparent speed.
+fn scout_flyby(i: int, near_weight: int, cruise: int, leave: int) {
+    scout_run(i, 0, cruise)
+    let depth: wu = enemy_range(i, 0, cruise, 0)
+    let edge_x: wu = cam_x + wu(60 * e_side[i])
+    let edge_y: wu = cam_y - 44
+    if leave > 0 { edge_y = cam_y + 96 }
+    e_x[i] += (edge_x - e_x[i]) * near_weight / 256
+    e_y[i] += (edge_y - e_y[i]) * near_weight / 256
+    e_z[i] = cam_z + depth - (depth - 16) * near_weight / 256
 }
 
 fn dive_run(i: int, entry: int, cruise: int) {
@@ -718,17 +732,23 @@ fn update_enemies {
         let entry: int = 256 - ease(t, ENTRY_TICKS)
         let cruise: int = clamp(t - ENTRY_TICKS, 0, CRUISE_TICKS)
         let old_x: wu = e_x[i]
-        e_z[i] = cam_z + enemy_range(i, entry, cruise, leave)
+        let flyby: int = kind == DRIFTER and e_motion[i] == FLYBY
+        let near_weight: int = 0
+        if flyby != 0 {
+            near_weight = entry
+            if leave > 0 { near_weight = ease(leave, EXIT_TICKS) }
+        } else { e_z[i] = cam_z + enemy_range(i, entry, cruise, leave) }
         let pose: int = 0
-        if leave == 0 {
+        if leave == 0 or flyby != 0 {
             # Keep the group in sight even through a long, changing turn.
             let lead: wu = 64 + wu(max(0, ENTRY_TICKS - t)) * SLIDE
             e_origin[i] = clamp(e_origin[i], scroll_x - lead, scroll_x + lead)
-            if kind == TURRET {
+            if flyby != 0 { scout_flyby(i, near_weight, cruise, leave) }
+            else if kind == TURRET {
                 e_x[i] = e_origin[i] + e_lane[i] + sweep(cruise + 26, 168, 36) * e_side[i]
             } else if kind == DRIFTER { scout_run(i, entry, cruise) }
             else { dive_run(i, entry, cruise) }
-            if cruise > 0 { pose = volley(i, cruise) }
+            if cruise > 0 and leave == 0 { pose = volley(i, cruise) }
         } else {
             # Pick the nearer edge once. Consecutive odd steps sum to t²,
             # so the group accelerates out from its actual last position.
@@ -755,9 +775,12 @@ fn update_enemies {
         if pose == 1 { wing = 2 }
         let size: int = 218 - entry / 3 + leave * 6
         if kind == DRIFTER {
+            if flyby != 0 { size = 218 + near_weight * 3 / 4 }
             let id: int = SPR_DRIFTER
             if wing > 0 { id = 29 + wing }
             emit sprite_pose(id, e_x[i], e_y[i], e_z[i], OWN, 1, size, e_bank[i])
+            # Wait until the scout has passed the pilot's box (16 + 24).
+            if flyby != 0 and entry > 0 and e_z[i] <= ship_z + 40 { continue }
             emit box(1, i, e_x[i], e_y[i], e_z[i], 36, 28, 24)
         } else {
             emit sprite_pose(SPR_DIVER + wing, e_x[i], e_y[i], e_z[i], OWN, 1, size - 64, e_bank[i])
@@ -992,7 +1015,7 @@ fn dispatch {
         next_spawn += 1
     }
     if next_spawn == 1 and progress >= 200 {
-        spawn(1, -69, 98, 1072, 0, 6)
+        spawn(1, -69, 98, 1072, 4, 6)
         next_spawn += 1
     }
     if next_spawn == 2 and progress >= 200 {
@@ -1000,7 +1023,7 @@ fn dispatch {
         next_spawn += 1
     }
     if next_spawn == 3 and progress >= 200 {
-        spawn(1, 69, 98, 1072, 0, 6)
+        spawn(1, 69, 98, 1072, 4, 6)
         next_spawn += 1
     }
     if next_spawn == 4 and progress >= 200 {
@@ -1048,11 +1071,11 @@ fn dispatch {
         next_spawn += 1
     }
     if next_spawn == 15 and progress >= 3288 {
-        spawn(1, -107, 112, 1256, 0, 14)
+        spawn(1, -107, 112, 1256, 4, 14)
         next_spawn += 1
     }
     if next_spawn == 16 and progress >= 3288 {
-        spawn(1, 107, 112, 1256, 0, 14)
+        spawn(1, 107, 112, 1256, 4, 14)
         next_spawn += 1
     }
     if next_spawn == 17 and progress >= 3912 {
@@ -1100,11 +1123,11 @@ fn dispatch {
         next_spawn += 1
     }
     if next_spawn == 28 and progress >= 7200 {
-        spawn(1, -107, 112, 1256, 0, 14)
+        spawn(1, -107, 112, 1256, 4, 14)
         next_spawn += 1
     }
     if next_spawn == 29 and progress >= 7200 {
-        spawn(1, 107, 112, 1256, 0, 14)
+        spawn(1, 107, 112, 1256, 4, 14)
         next_spawn += 1
     }
     if next_spawn == 30 and progress >= 8000 {
@@ -1172,11 +1195,11 @@ fn dispatch {
         next_spawn += 1
     }
     if next_spawn == 46 and progress >= 12320 {
-        spawn(1, -107, 112, 1256, 0, 14)
+        spawn(1, -107, 112, 1256, 4, 14)
         next_spawn += 1
     }
     if next_spawn == 47 and progress >= 12320 {
-        spawn(1, 107, 112, 1256, 0, 14)
+        spawn(1, 107, 112, 1256, 4, 14)
         next_spawn += 1
     }
     if next_spawn == 48 and progress >= 12704 {
